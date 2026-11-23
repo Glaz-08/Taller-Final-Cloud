@@ -19,7 +19,7 @@ variable "aws_region" {
 variable "localstack_endpoint" {
   description = "LocalStack S3 endpoint URL"
   type        = string
-  default     = "http://localhost:4566"
+  default     = "http://localhost.localstack.cloud:4566"
 }
 
 variable "bucket_name" {

@@ -26,13 +26,27 @@ Copia el archivo de ejemplo:
 cp .env.example .env
 ```
 
+Edita `.env` y pega tu token de LocalStack (el que obtienes al registrarte en app.localstack.cloud). **No subas este archivo a GitHub.**
+
 | Variable | Descripción | Valor por defecto |
 |----------|-------------|-----------------|
+| `LOCALSTACK_AUTH_TOKEN` | Token de tu cuenta en [app.localstack.cloud](https://app.localstack.cloud) | *(obligatorio)* |
 | `AWS_ACCESS_KEY_ID` | Credencial para LocalStack | `test` |
 | `AWS_SECRET_ACCESS_KEY` | Credencial para LocalStack | `test` |
 | `AWS_REGION` | Región AWS | `us-east-1` |
-| `AWS_ENDPOINT_URL` | Endpoint de LocalStack | `http://localhost:4566` |
+| `AWS_ENDPOINT_URL` | Endpoint de LocalStack (Terraform desde tu PC) | `http://localhost.localstack.cloud:4566` |
 | `S3_BUCKET_NAME` | Nombre del bucket | `drive-files` |
+
+## URLs de LocalStack
+
+| Uso | URL |
+|-----|-----|
+| Web App (app.localstack.cloud) | `https://localhost.localstack.cloud:4566` |
+| Terraform / AWS CLI desde tu PC | `http://localhost.localstack.cloud:4566` |
+| Health check | `http://localhost.localstack.cloud:4566/_localstack/health` |
+| Backend dentro de Docker | `http://localstack:4566` *(no cambiar)* |
+
+> `localhost.localstack.cloud` es un dominio especial de LocalStack que apunta a tu máquina (`127.0.0.1`). La Web App usa **HTTPS**; Terraform y el CLI usan **HTTP**.
 
 ## Pasos para ejecutar
 
@@ -42,7 +56,9 @@ cp .env.example .env
 docker compose up -d localstack
 ```
 
-Espera a que el healthcheck pase. Puedes verificar en: http://localhost:4566/_localstack/health
+Espera a que el healthcheck pase. Puedes verificar en: http://localhost.localstack.cloud:4566/_localstack/health
+
+En [app.localstack.cloud](https://app.localstack.cloud), configura el endpoint como: **`https://localhost.localstack.cloud:4566`**
 
 ### 2. Crear la infraestructura con Terraform
 

@@ -100,11 +100,13 @@ async function downloadFile(key, btn) {
   btn.textContent = "Descargando...";
 
   try {
-    const response = await fetch(
-      `${API_BASE}/files/${encodeURIComponent(key)}/download`
-    );
-    const data = await response.json();
-    window.open(data.downloadUrl, "_blank");
+    const url = `${API_BASE}/download?key=${encodeURIComponent(key)}`;
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "";
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
   } catch {
     showStatus("Error al descargar el archivo", "error");
   } finally {

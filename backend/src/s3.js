@@ -4,7 +4,6 @@ const {
   ListObjectsV2Command,
   GetObjectCommand,
 } = require("@aws-sdk/client-s3");
-const { getSignedUrl } = require("@aws-sdk/s3-request-presigner");
 
 const region = process.env.AWS_REGION || "us-east-1";
 const endpoint = process.env.AWS_ENDPOINT_URL || "http://localhost:4566";
@@ -50,12 +49,19 @@ async function listFiles(limit = 3) {
   return files;
 }
 
-async function getDownloadUrl(key) {
+async function getFile(key) {
   const command = new GetObjectCommand({
     Bucket: bucketName,
     Key: key,
   });
-  return getSignedUrl(s3Client, command, { expiresIn: 3600 });
+  const response = await s3Client.send(command);
+  const filename = key.split("/").pop().replace(/^[0-9a-f-]{36}-/, "");
+
+  return {
+    body: response.Body,
+    contentType: response.ContentType || "application/octet-stream",
+    filename,
+  };
 }
 
-module.exports = { uploadFile, listFiles, getDownloadUrl, bucketName };
+module.exports = { uploadFile, listFiles, getFile, bucketName };

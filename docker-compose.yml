@@ -5,11 +5,14 @@ services:
     ports:
       - "4566:4566"
     environment:
+      - LOCALSTACK_AUTH_TOKEN=${LOCALSTACK_AUTH_TOKEN}
+      - HOSTNAME_EXTERNAL=localhost.localstack.cloud
       - SERVICES=s3
       - DEBUG=0
       - AWS_DEFAULT_REGION=us-east-1
     volumes:
       - localstack-data:/var/lib/localstack
+      - ./localstack-init:/etc/localstack/init
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:4566/_localstack/health"]
       interval: 5s

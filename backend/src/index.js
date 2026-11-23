@@ -2,7 +2,7 @@ const express = require("express");
 const cors = require("cors");
 const multer = require("multer");
 const { v4: uuidv4 } = require("uuid");
-const { uploadFile, listFiles, getDownloadUrl } = require("./s3");
+const { uploadFile, listFiles, getFile } = require("./s3");
 
 const app = express();
 const port = process.env.PORT || 3001;
@@ -53,15 +53,33 @@ app.get("/api/files", async (_req, res) => {
   }
 });
 
-app.get("/api/files/:key/download", async (req, res) => {
+async function handleDownload(req, res) {
   try {
-    const key = decodeURIComponent(req.params.key);
-    const url = await getDownloadUrl(key);
-    res.json({ downloadUrl: url });
+    const key = req.query.key;
+    if (!key) {
+      return res.status(400).json({ error: "Key requerida" });
+    }
+
+    const file = await getFile(key);
+    const bytes = await file.body.transformToByteArray();
+
+    res.setHeader(
+      "Content-Disposition",
+      `attachment; filename="${file.filename}"`
+    );
+    res.setHeader("Content-Type", file.contentType);
+    res.send(Buffer.from(bytes));
   } catch (error) {
-    console.error("Error al generar URL de descarga:", error);
-    res.status(500).json({ error: "Error al generar URL de descarga" });
+    console.error("Error al descargar archivo:", error);
+    res.status(500).json({ error: "Error al descargar el archivo" });
   }
+}
+
+app.get("/api/download", handleDownload);
+
+app.get(/^\/api\/files\/(.+)\/download$/, (req, res) => {
+  req.query = { key: decodeURIComponent(req.params[0]) };
+  handleDownload(req, res);
 });
 
 app.listen(port, () => {
