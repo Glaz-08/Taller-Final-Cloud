@@ -1,54 +1,71 @@
-# Taller Final Cloud — Clon de Drive con LocalStack
+# Taller Final Cloud — Clon de Drive (LocalStack + React)
 
-Clon simple de Google Drive: subida por drag & drop, listado de los últimos 3 archivos y descarga. Los archivos se almacenan en un bucket S3 creado con Terraform sobre LocalStack.
+Clon multiusuario de Google Drive: registro/login, carpetas, drag & drop, cola SQS para cargas (con cancelación), permisos de lectura/edición, compartir por nombre de usuario y descarga individual. Los archivos viven en un bucket S3 de LocalStack creado con Terraform.
+
+## Cumplimiento del enunciado
+
+| Requisito | Estado |
+|-----------|--------|
+| Subir imágenes, audio, video y documentos | Cumple |
+| Drag & drop | Cumple |
+| Crear directorios | Cumple |
+| Multiusuario | Cumple |
+| Cancelar carga en progreso | Cumple |
+| Descarga de archivos individuales | Cumple |
+| Permisos lectura / edición | Cumple |
+| Compartir por nombre de usuario | Cumple |
+| Frontend en React | Cumple |
+| LocalStack para el bucket | Cumple |
+| Contenerización Docker | Cumple |
+| Colas para la carga de archivos (SQS) | Cumple |
 
 ## Tecnologías
 
 | Herramienta | Uso |
 |-------------|-----|
-| **Docker** | Orquestar LocalStack, backend y frontend |
-| **LocalStack** | Emular AWS S3 en local |
-| **Terraform** | Crear el bucket S3 de forma declarativa |
-| **Node.js + Express** | API REST para subir, listar y descargar archivos |
-| **HTML/CSS/JS** | Frontend simple con drag & drop |
+| **Docker Compose** | Orquesta LocalStack, backend y frontend |
+| **LocalStack** | Emula AWS S3 y SQS en local |
+| **Terraform** | Crea bucket S3 y cola SQS |
+| **Node.js + Express** | API REST, autenticación JWT y worker SQS |
+| **React + Vite** | Frontend obligatorio del taller |
+| **Nginx** | Sirve el build de React y hace proxy a la API |
+
+## Arquitectura
+
+```
+Usuario (React :3000)
+        │
+        ▼
+   Backend Express (:3001)
+        │
+        ├── Auth JWT + metadata local (usuarios, carpetas, permisos)
+        ├── Encola uploads en SQS
+        └── Worker consume SQS → guarda archivo en S3 (LocalStack)
+```
 
 ## Requisitos previos
 
-- [Docker Desktop](https://www.docker.com/products/docker-desktop/)
-- [Terraform](https://www.terraform.io/downloads) >= 1.0
+- Docker Desktop
+- Terraform >= 1.0
 - Git
 
 ## Variables de entorno
-
-Copia el archivo de ejemplo:
 
 ```bash
 cp .env.example .env
 ```
 
-Edita `.env` y pega tu token de LocalStack (el que obtienes al registrarte en app.localstack.cloud). **No subas este archivo a GitHub.**
+| Variable | Descripción | Default |
+|----------|-------------|---------|
+| `LOCALSTACK_AUTH_TOKEN` | Token de app.localstack.cloud | *(opcional según tu setup)* |
+| `AWS_ACCESS_KEY_ID` | Credencial LocalStack | `test` |
+| `AWS_SECRET_ACCESS_KEY` | Credencial LocalStack | `test` |
+| `AWS_REGION` | Región | `us-east-1` |
+| `AWS_ENDPOINT_URL` | Endpoint LocalStack | `http://localhost.localstack.cloud:4566` |
+| `S3_BUCKET_NAME` | Bucket | `drive-files` |
+| `SQS_QUEUE_NAME` | Cola de uploads | `drive-uploads` |
 
-| Variable | Descripción | Valor por defecto |
-|----------|-------------|-----------------|
-| `LOCALSTACK_AUTH_TOKEN` | Token de tu cuenta en [app.localstack.cloud](https://app.localstack.cloud) | *(obligatorio)* |
-| `AWS_ACCESS_KEY_ID` | Credencial para LocalStack | `test` |
-| `AWS_SECRET_ACCESS_KEY` | Credencial para LocalStack | `test` |
-| `AWS_REGION` | Región AWS | `us-east-1` |
-| `AWS_ENDPOINT_URL` | Endpoint de LocalStack (Terraform desde tu PC) | `http://localhost.localstack.cloud:4566` |
-| `S3_BUCKET_NAME` | Nombre del bucket | `drive-files` |
-
-## URLs de LocalStack
-
-| Uso | URL |
-|-----|-----|
-| Web App (app.localstack.cloud) | `https://localhost.localstack.cloud:4566` |
-| Terraform / AWS CLI desde tu PC | `http://localhost.localstack.cloud:4566` |
-| Health check | `http://localhost.localstack.cloud:4566/_localstack/health` |
-| Backend dentro de Docker | `http://localstack:4566` *(no cambiar)* |
-
-> `localhost.localstack.cloud` es un dominio especial de LocalStack que apunta a tu máquina (`127.0.0.1`). La Web App usa **HTTPS**; Terraform y el CLI usan **HTTP**.
-
-## Pasos para ejecutar
+## Cómo ejecutar
 
 ### 1. Levantar LocalStack
 
@@ -56,11 +73,9 @@ Edita `.env` y pega tu token de LocalStack (el que obtienes al registrarte en ap
 docker compose up -d localstack
 ```
 
-Espera a que el healthcheck pase. Puedes verificar en: http://localhost.localstack.cloud:4566/_localstack/health
+Health: http://localhost.localstack.cloud:4566/_localstack/health
 
-En [app.localstack.cloud](https://app.localstack.cloud), configura el endpoint como: **`https://localhost.localstack.cloud:4566`**
-
-### 2. Crear la infraestructura con Terraform
+### 2. Infraestructura con Terraform
 
 ```bash
 cd terraform
@@ -69,65 +84,73 @@ terraform apply -auto-approve
 cd ..
 ```
 
-Esto crea el bucket `drive-files` en LocalStack. Puedes verificarlo en el dashboard de LocalStack: http://localhost:4566
+Crea el bucket `drive-files` y la cola `drive-uploads`.
 
-### 3. Levantar backend y frontend
+### 3. Backend + Frontend
 
 ```bash
 docker compose up -d --build
 ```
 
-### 4. Usar la aplicación
+### 4. Usar la app
 
-Abre http://localhost:3000 en el navegador.
+Abre http://localhost:3000
 
-1. Arrastra uno o más archivos a la zona de drop
-2. La UI muestra los últimos 3 archivos subidos
-3. Haz clic en **Descargar** para obtener cualquier archivo
+1. Registra al menos 2 usuarios
+2. Crea carpetas
+3. Arrastra archivos (se encolan en SQS; puedes cancelar mientras están `uploading`/`queued`)
+4. Comparte un archivo o carpeta con el otro usuario (permiso lectura o edición)
+5. Descarga, renombra o elimina según permisos
 
 ## Estructura del proyecto
 
 ```
-├── docker-compose.yml    # Orquestación de servicios
-├── terraform/            # Infraestructura S3 (LocalStack)
-│   ├── main.tf
-│   ├── variables.tf
-│   └── outputs.tf
-├── backend/              # API REST (Node.js)
-│   ├── src/
-│   │   ├── index.js      # Rutas Express
-│   │   └── s3.js         # Cliente S3
-│   └── Dockerfile
-├── frontend/             # UI drag & drop
-│   ├── index.html
-│   ├── styles.css
-│   ├── app.js
-│   ├── nginx.conf
-│   └── Dockerfile
-└── .env.example
+├── docker-compose.yml
+├── terraform/                 # S3 + SQS
+├── backend/
+│   └── src/
+│       ├── index.js           # Rutas API
+│       ├── auth.js            # Registro/login JWT
+│       ├── store.js           # Usuarios, items, jobs
+│       ├── s3.js              # Cliente S3
+│       ├── sqs.js             # Cliente SQS
+│       └── worker.js          # Consumidor de la cola
+└── frontend/                  # React + Vite
+    └── src/
+        ├── App.jsx
+        ├── api.js
+        └── styles.css
 ```
 
-## API del backend
+## API principal
 
 | Método | Ruta | Descripción |
 |--------|------|-------------|
-| `GET` | `/api/health` | Estado del servicio |
-| `POST` | `/api/upload` | Subir archivo (multipart) |
-| `GET` | `/api/files` | Últimos 3 archivos |
-| `GET` | `/api/files/:key/download` | URL firmada de descarga |
+| `POST` | `/api/auth/register` | Registrar usuario |
+| `POST` | `/api/auth/login` | Login |
+| `GET` | `/api/items?parentId=` | Listar carpeta actual |
+| `POST` | `/api/folders` | Crear carpeta |
+| `POST` | `/api/upload` | Encolar archivo (SQS) |
+| `DELETE` | `/api/uploads/:jobId` | Cancelar carga |
+| `GET` | `/api/files/:id/download` | Descargar |
+| `PATCH` | `/api/items/:id` | Renombrar |
+| `DELETE` | `/api/items/:id` | Eliminar |
+| `POST` | `/api/items/:id/share` | Compartir por username |
 
-## Detener todo
+## Alcance
+
+**Puede hacer:** multiusuario, carpetas, drag & drop, cola SQS, cancelar carga, permisos read/edit, compartir interno, descarga individual, Docker + LocalStack + Terraform.
+
+**No hace:** URLs públicas de compartir, descarga de carpetas completas, sync offline, ni AWS real en la nube.
+
+## Detener
 
 ```bash
 docker compose down
 ```
 
-Para eliminar también los volúmenes de LocalStack:
+Con volúmenes:
 
 ```bash
 docker compose down -v
 ```
-
-## Colaborador
-
-Agregar como colaborador en GitHub: [@EliasManque](https://github.com/EliasManque)

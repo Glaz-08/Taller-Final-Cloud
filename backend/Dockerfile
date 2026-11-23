@@ -7,6 +7,8 @@ RUN npm install --production
 
 COPY src/ ./src/
 
+RUN mkdir -p /app/data /app/tmp
+
 EXPOSE 3001
 
 CMD ["npm", "start"]

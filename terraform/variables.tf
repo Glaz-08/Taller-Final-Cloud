@@ -17,7 +17,7 @@ variable "aws_region" {
 }
 
 variable "localstack_endpoint" {
-  description = "LocalStack S3 endpoint URL"
+  description = "LocalStack endpoint URL"
   type        = string
   default     = "http://localhost.localstack.cloud:4566"
 }
@@ -26,4 +26,10 @@ variable "bucket_name" {
   description = "Name of the S3 bucket for file storage"
   type        = string
   default     = "drive-files"
+}
+
+variable "upload_queue_name" {
+  description = "SQS queue name for file uploads"
+  type        = string
+  default     = "drive-uploads"
 }

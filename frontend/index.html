@@ -1,37 +1,12 @@
 <!DOCTYPE html>
 <html lang="es">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Mi Drive</title>
-  <link rel="stylesheet" href="styles.css">
-</head>
-<body>
-  <div class="container">
-    <header>
-      <h1>Mi Drive</h1>
-      <p>Arrastra y suelta tus archivos aquí</p>
-    </header>
-
-    <div id="dropzone" class="dropzone">
-      <div class="dropzone-content">
-        <span class="icon">📁</span>
-        <p>Arrastra archivos aquí o haz clic para seleccionar</p>
-        <p class="hint">Documentos, imágenes o videos</p>
-        <input type="file" id="fileInput" multiple hidden>
-      </div>
-    </div>
-
-    <div id="uploadStatus" class="upload-status hidden"></div>
-
-    <section class="files-section">
-      <h2>Últimos archivos subidos</h2>
-      <ul id="fileList" class="file-list">
-        <li class="empty-state">No hay archivos subidos aún</li>
-      </ul>
-    </section>
-  </div>
-
-  <script src="app.js?v=2"></script>
-</body>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Mi Drive</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
 </html>

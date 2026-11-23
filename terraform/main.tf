@@ -19,7 +19,8 @@ provider "aws" {
   skip_requesting_account_id  = true
 
   endpoints {
-    s3 = var.localstack_endpoint
+    s3  = var.localstack_endpoint
+    sqs = var.localstack_endpoint
   }
 }
 
@@ -38,5 +39,17 @@ resource "aws_s3_bucket_versioning" "drive_bucket_versioning" {
 
   versioning_configuration {
     status = "Enabled"
+  }
+}
+
+resource "aws_sqs_queue" "upload_queue" {
+  name                       = var.upload_queue_name
+  visibility_timeout_seconds = 120
+  message_retention_seconds  = 86400
+
+  tags = {
+    Name        = "Drive Upload Queue"
+    Environment = "local"
+    ManagedBy   = "terraform"
   }
 }

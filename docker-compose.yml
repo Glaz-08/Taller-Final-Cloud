@@ -5,9 +5,8 @@ services:
     ports:
       - "4566:4566"
     environment:
-      - LOCALSTACK_AUTH_TOKEN=${LOCALSTACK_AUTH_TOKEN}
       - HOSTNAME_EXTERNAL=localhost.localstack.cloud
-      - SERVICES=s3
+      - SERVICES=s3,sqs
       - DEBUG=0
       - AWS_DEFAULT_REGION=us-east-1
     volumes:
@@ -30,7 +29,14 @@ services:
       - AWS_REGION=us-east-1
       - AWS_ENDPOINT_URL=http://localstack:4566
       - S3_BUCKET_NAME=drive-files
+      - SQS_QUEUE_NAME=drive-uploads
+      - JWT_SECRET=drive-local-secret
+      - DATA_DIR=/app/data
+      - TMP_DIR=/app/tmp
       - PORT=3001
+    volumes:
+      - backend-data:/app/data
+      - backend-tmp:/app/tmp
     depends_on:
       localstack:
         condition: service_healthy
@@ -45,3 +51,5 @@ services:
 
 volumes:
   localstack-data:
+  backend-data:
+  backend-tmp:
