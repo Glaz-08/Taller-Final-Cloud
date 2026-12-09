@@ -1,14 +1,20 @@
 services:
   localstack:
-    image: localstack/localstack:3.0
+    image: localstack/localstack:4.3
     container_name: drive-localstack
     ports:
       - "4566:4566"
+    env_file:
+      - .env
     environment:
       - HOSTNAME_EXTERNAL=localhost.localstack.cloud
       - SERVICES=s3,sqs
       - DEBUG=0
       - AWS_DEFAULT_REGION=us-east-1
+      - LOCALSTACK_AUTH_TOKEN=${LOCALSTACK_AUTH_TOKEN:-}
+      - EXTRA_CORS_ALLOWED_ORIGINS=https://app.localstack.cloud
+      - DISABLE_CORS_CHECKS=1
+      - DISABLE_CUSTOM_CORS_S3=1
     volumes:
       - localstack-data:/var/lib/localstack
       - ./localstack-init:/etc/localstack/init

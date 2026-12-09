@@ -43,9 +43,7 @@ resource "aws_s3_bucket_versioning" "drive_bucket_versioning" {
 }
 
 resource "aws_sqs_queue" "upload_queue" {
-  name                       = var.upload_queue_name
-  visibility_timeout_seconds = 120
-  message_retention_seconds  = 86400
+  name = var.upload_queue_name
 
   tags = {
     Name        = "Drive Upload Queue"
