@@ -1,10 +1,98 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { Download } from "reicon-react/icons/Download";
+import { Edit } from "reicon-react/icons/Edit";
+import { FileText } from "reicon-react/icons/FileText";
+import { Folder } from "reicon-react/icons/Folder";
+import { Share } from "reicon-react/icons/Share";
+import { Trash } from "reicon-react/icons/Trash";
+import { User } from "reicon-react/icons/User";
 import { api } from "./api";
+
+const ROOT_PATH = [{ id: null, name: "Inicio" }];
+const FOLDER_PATH_KEY = "drive_folder_path";
+const PREVIEW_IMAGE_TYPES = new Set([
+  "image/avif", "image/bmp", "image/gif", "image/jpeg", "image/png", "image/webp",
+]);
+
+function restoreFolderPath(userId) {
+  if (!userId) return ROOT_PATH;
+
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(FOLDER_PATH_KEY));
+    if (
+      saved?.userId === userId &&
+      Array.isArray(saved.folders) &&
+      saved.folders.every(
+        (folder) => typeof folder?.id === "string" && typeof folder.name === "string"
+      )
+    ) {
+      return [...ROOT_PATH, ...saved.folders];
+    }
+  } catch {
+    // Si no se puede recuperar la ruta, abre Inicio.
+  }
+
+  return ROOT_PATH;
+}
 
 function formatSize(bytes = 0) {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function CardAction({ icon: Icon, label, onClick }) {
+  return (
+    <button type="button" aria-label={label} onClick={onClick}>
+      <Icon size={18} aria-hidden="true" />
+      <span className="card-action-label" aria-hidden="true">{label}</span>
+    </button>
+  );
+}
+
+function ImagePreview({ id, name }) {
+  const previewRef = useRef(null);
+  const [source, setSource] = useState(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    let objectUrl;
+    const observer = new IntersectionObserver(async ([entry]) => {
+      if (!entry.isIntersecting || controller.signal.aborted) return;
+      observer.disconnect();
+
+      try {
+        const image = await api.fileBlob(id, controller.signal);
+        if (controller.signal.aborted) return;
+        if (!PREVIEW_IMAGE_TYPES.has(image.type)) {
+          setFailed(true);
+          return;
+        }
+        objectUrl = URL.createObjectURL(image);
+        setSource(objectUrl);
+      } catch {
+        if (!controller.signal.aborted) setFailed(true);
+      }
+    });
+
+    observer.observe(previewRef.current);
+    return () => {
+      observer.disconnect();
+      controller.abort();
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [id]);
+
+  return (
+    <div className="image-preview" ref={previewRef}>
+      {source && !failed ? (
+        <img src={source} alt={`Vista previa de ${name}`} onError={() => setFailed(true)} />
+      ) : (
+        <span>{failed ? "Vista previa no disponible" : "Cargando vista previa…"}</span>
+      )}
+    </div>
+  );
 }
 
 function AuthScreen({ onAuth }) {
@@ -84,9 +172,11 @@ export default function App() {
     const raw = localStorage.getItem("drive_user");
     return raw ? JSON.parse(raw) : null;
   });
-  const [parentId, setParentId] = useState(null);
-  const [path, setPath] = useState([{ id: null, name: "Mi Drive" }]);
-  const [items, setItems] = useState([]);
+  const [path, setPath] = useState(() => restoreFolderPath(user?.id));
+  const parentId = path[path.length - 1].id;
+  const location = useMemo(() => ({ user, parentId }), [user, parentId]);
+  const activeLocation = useRef(null);
+  const [folderContents, setFolderContents] = useState(null);
   const [users, setUsers] = useState([]);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -99,34 +189,39 @@ export default function App() {
   const fileInputRef = useRef(null);
   const abortControllers = useRef({});
 
-  const folders = useMemo(
-    () => items.filter((i) => i.type === "folder"),
-    [items]
-  );
-  const files = useMemo(() => items.filter((i) => i.type === "file"), [items]);
+  const contents = folderContents?.location === location ? folderContents : null;
+  const canUpload = parentId === null || contents?.canEditFolder === true;
+  const folders = contents?.items.filter((item) => item.type === "folder") ?? [];
+  const files = contents?.items.filter((item) => item.type === "file") ?? [];
 
   async function refresh() {
-    if (!user) return;
+    if (!user || activeLocation.current !== location) return;
     try {
       const [itemsRes, usersRes] = await Promise.all([
         api.items(parentId),
         api.users(),
       ]);
-      setItems(itemsRes.items);
+      if (activeLocation.current !== location) return;
+      setFolderContents({ location, ...itemsRes });
       setUsers(usersRes.users);
       setError("");
     } catch (err) {
-      setError(err.message);
+      if (activeLocation.current === location) setError(err.message);
     }
   }
 
   useEffect(() => {
+    activeLocation.current = location;
     refresh();
-  }, [user, parentId]);
+    return () => {
+      activeLocation.current = null;
+    };
+  }, [location]);
 
   function logout() {
     localStorage.removeItem("drive_token");
     localStorage.removeItem("drive_user");
+    navigateTo(ROOT_PATH);
     setUser(null);
   }
 
@@ -143,15 +238,29 @@ export default function App() {
     }
   }
 
+  function navigateTo(nextPath) {
+    setDragging(false);
+    setPath(nextPath);
+    try {
+      if (nextPath.length === 1) {
+        sessionStorage.removeItem(FOLDER_PATH_KEY);
+      } else {
+        sessionStorage.setItem(
+          FOLDER_PATH_KEY,
+          JSON.stringify({ userId: user.id, folders: nextPath.slice(1) })
+        );
+      }
+    } catch {
+      // La navegación sigue funcionando si no se puede guardar la ruta.
+    }
+  }
+
   function openFolder(folder) {
-    setParentId(folder.id);
-    setPath((prev) => [...prev, { id: folder.id, name: folder.name }]);
+    navigateTo([...path, { id: folder.id, name: folder.name }]);
   }
 
   function goToBreadcrumb(index) {
-    const crumb = path[index];
-    setParentId(crumb.id);
-    setPath(path.slice(0, index + 1));
+    navigateTo(path.slice(0, index + 1));
   }
 
   async function pollJob(jobId, uploadId) {
@@ -175,6 +284,7 @@ export default function App() {
   }
 
   async function handleFiles(fileList) {
+    if (!canUpload) return;
     const selected = Array.from(fileList || []);
     if (!selected.length) return;
 
@@ -291,21 +401,15 @@ export default function App() {
 
   async function downloadFile(item) {
     try {
-      const response = await fetch(api.downloadUrl(item.id), {
-        headers: {
-          Authorization: `Bearer ${localStorage.getItem("drive_token")}`,
-        },
-      });
-      if (!response.ok) throw new Error("No se pudo descargar");
-      const blob = await response.blob();
+      const blob = await api.fileBlob(item.id);
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
       link.download = item.name;
       link.click();
       URL.revokeObjectURL(url);
-    } catch (err) {
-      setError(err.message);
+    } catch {
+      setError("No se pudo descargar");
     }
   }
 
@@ -316,22 +420,29 @@ export default function App() {
   return (
     <div className="app">
       <header className="topbar">
-        <div>
-          <h1>Mi Drive</h1>
-          <p>Conectado como <strong>{user.username}</strong></p>
+        <h1>Mi Drive</h1>
+        <div className="topbar-account">
+          <div className="account-identity">
+            <strong>{user.username}</strong>
+            <span className="account-avatar" aria-hidden="true">
+              <User size={20} />
+            </span>
+          </div>
+          <button type="button" className="ghost" onClick={logout}>
+            Cerrar sesión
+          </button>
         </div>
-        <button className="ghost" onClick={logout}>
-          Cerrar sesión
-        </button>
       </header>
 
-      <nav className="breadcrumbs">
-        {path.map((crumb, index) => (
-          <button key={`${crumb.id}-${index}`} onClick={() => goToBreadcrumb(index)}>
-            {crumb.name}
-          </button>
-        ))}
-      </nav>
+      {path.length > 1 && (
+        <nav className="breadcrumbs" aria-label="Ruta de carpetas">
+          {path.map((crumb, index) => (
+            <button key={`${crumb.id}-${index}`} onClick={() => goToBreadcrumb(index)}>
+              {crumb.name}
+            </button>
+          ))}
+        </nav>
+      )}
 
       {(error || notice) && (
         <div className={`banner ${error ? "error" : "ok"}`}>
@@ -356,7 +467,11 @@ export default function App() {
           />
           <button type="submit">Crear carpeta</button>
         </form>
-        <button onClick={() => fileInputRef.current?.click()}>
+        <button
+          type="button"
+          disabled={!canUpload}
+          onClick={() => fileInputRef.current?.click()}
+        >
           Subir archivos
         </button>
         <input
@@ -364,6 +479,7 @@ export default function App() {
           type="file"
           multiple
           hidden
+          disabled={!canUpload}
           onChange={(e) => {
             handleFiles(e.target.files);
             e.target.value = "";
@@ -372,10 +488,11 @@ export default function App() {
       </section>
 
       <div
-        className={`dropzone ${dragging ? "dragging" : ""}`}
+        className={`dropzone ${canUpload && dragging ? "dragging" : ""}`}
         onDragOver={(e) => {
           e.preventDefault();
-          setDragging(true);
+          e.dataTransfer.dropEffect = canUpload ? "copy" : "none";
+          setDragging(canUpload);
         }}
         onDragLeave={() => setDragging(false)}
         onDrop={(e) => {
@@ -384,7 +501,11 @@ export default function App() {
           handleFiles(e.dataTransfer.files);
         }}
       >
-        Arrastra imágenes, audio, video o documentos aquí
+        {canUpload
+          ? "Arrastra imágenes, audio, video o documentos aquí"
+          : contents
+            ? "No tienes permiso para subir archivos a esta carpeta"
+            : "Comprobando permisos de la carpeta…"}
       </div>
 
       {uploads.length > 0 && (
@@ -417,17 +538,17 @@ export default function App() {
             {folders.map((folder) => (
               <article key={folder.id} className="card">
                 <button className="card-main" onClick={() => openFolder(folder)}>
-                  <span className="icon">📁</span>
+                  <Folder className="icon" aria-hidden="true" />
                   <strong>{folder.name}</strong>
                 </button>
                 <div className="card-actions">
                   {folder.isOwner && (
-                    <button onClick={() => setShareTarget(folder)}>Compartir</button>
+                    <CardAction icon={Share} label="Compartir" onClick={() => setShareTarget(folder)} />
                   )}
                   {folder.canEdit && (
                     <>
-                      <button onClick={() => renameItem(folder)}>Renombrar</button>
-                      <button onClick={() => removeItem(folder)}>Eliminar</button>
+                      <CardAction icon={Edit} label="Renombrar" onClick={() => renameItem(folder)} />
+                      <CardAction icon={Trash} label="Eliminar" onClick={() => removeItem(folder)} />
                     </>
                   )}
                 </div>
@@ -445,22 +566,25 @@ export default function App() {
           <div className="grid">
             {files.map((file) => (
               <article key={file.id} className="card">
+                {PREVIEW_IMAGE_TYPES.has(file.mimeType) && (
+                  <ImagePreview id={file.id} name={file.name} />
+                )}
                 <div className="card-main">
-                  <span className="icon">📄</span>
+                  <FileText className="icon" aria-hidden="true" />
                   <div>
                     <strong>{file.name}</strong>
                     <p className="muted">{formatSize(file.size)}</p>
                   </div>
                 </div>
                 <div className="card-actions">
-                  <button onClick={() => downloadFile(file)}>Descargar</button>
+                  <CardAction icon={Download} label="Descargar" onClick={() => downloadFile(file)} />
                   {file.isOwner && (
-                    <button onClick={() => setShareTarget(file)}>Compartir</button>
+                    <CardAction icon={Share} label="Compartir" onClick={() => setShareTarget(file)} />
                   )}
                   {file.canEdit && (
                     <>
-                      <button onClick={() => renameItem(file)}>Renombrar</button>
-                      <button onClick={() => removeItem(file)}>Eliminar</button>
+                      <CardAction icon={Edit} label="Renombrar" onClick={() => renameItem(file)} />
+                      <CardAction icon={Trash} label="Eliminar" onClick={() => removeItem(file)} />
                     </>
                   )}
                 </div>

@@ -87,6 +87,9 @@ app.get("/api/users", authMiddleware, (_req, res) => {
 
 app.get("/api/items", authMiddleware, (req, res) => {
   const parentId = req.query.parentId || null;
+  const folder = parentId ? getItem(parentId) : null;
+  const canEditFolder =
+    !parentId || (folder?.type === "folder" && canAccess(folder, req.user.id, "edit"));
   const items = listItems({
     ownerId: req.user.id,
     parentId,
@@ -96,7 +99,7 @@ app.get("/api/items", authMiddleware, (req, res) => {
     canEdit: canAccess(item, req.user.id, "edit") || item.ownerId === req.user.id,
     isOwner: item.ownerId === req.user.id,
   }));
-  res.json({ items });
+  res.json({ items, canEditFolder });
 });
 
 app.post("/api/folders", authMiddleware, (req, res) => {

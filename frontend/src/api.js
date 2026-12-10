@@ -93,5 +93,12 @@ export const api = {
       method: "POST",
       body: { username, permission },
     }),
-  downloadUrl: (id) => `${API_BASE}/files/${id}/download`,
+  fileBlob: async (id, signal) => {
+    const response = await fetch(`${API_BASE}/files/${id}/download`, {
+      headers: { Authorization: `Bearer ${getToken()}` },
+      signal,
+    });
+    if (!response.ok) throw new Error("No se pudo obtener el archivo");
+    return response.blob();
+  },
 };
