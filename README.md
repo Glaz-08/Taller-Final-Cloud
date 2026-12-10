@@ -1,5 +1,7 @@
 # Taller Final Cloud — Clon de Drive (LocalStack + React)
 
+Integrante: Manuel Jerez, Julian Honores, Claudio Palta, Ignacio Rodriguez
+
 Clon multiusuario de Google Drive: registro/login, carpetas, drag & drop, cola SQS para cargas (con cancelación), permisos de lectura/edición, compartir por nombre de usuario y descarga individual. Los archivos viven en un bucket S3 de LocalStack creado con Terraform.
 
 ## Cumplimiento del enunciado
